@@ -32,3 +32,4 @@ examples/month_label_sweep.ipynb
 
 # macOS
 .DS_Store
+docs/_site/
