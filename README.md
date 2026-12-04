@@ -13,8 +13,17 @@ Inspired by [Wikipulse](https://wikipulse.toolforge.org/), which does this for W
 ## Installation
 
 ```bash
-uv add seasonal-spirals
+uv add seasonal-spirals        # or: pip install seasonal-spirals
 ```
+
+Optional extras:
+
+```bash
+pip install "seasonal-spirals[matplotlib]"   # static charts with plot_spiral_static
+pip install "seasonal-spirals[export]"       # PNG/SVG export with fig.write_image
+```
+
+`fig.write_image` uses [kaleido](https://github.com/plotly/Kaleido), which also needs Chrome or Chromium installed on the machine. Interactive figures and `fig.write_html` need neither extra.
 
 ## Quick start
 
@@ -24,7 +33,7 @@ from seasonal_spirals import plot_spiral
 fig = plot_spiral(data, title="My data")
 fig.show()          # interactive in a notebook
 fig.write_html("spiral.html")   # standalone HTML file
-fig.write_image("spiral.png")   # static image (needs kaleido)
+fig.write_image("spiral.png")   # static image (needs the [export] extra and Chrome)
 ```
 
 ### Fetch Wikipedia pageview data
@@ -43,9 +52,7 @@ fig.show()
 
 If you want a static output for saving or publication:
 
-```bash
-uv add seasonal-spirals[matplotlib]
-```
+Needs the `[matplotlib]` extra (see Installation).
 
 ```python
 from seasonal_spirals import plot_spiral_static
@@ -62,13 +69,17 @@ Returns a Plotly `Figure` with hover tooltips. Call `.show()`, `.write_html()`, 
 
 | Parameter | Default | Description |
 |---|---|---|
-| `colorscale` | auto | Plotly colorscale (string or list). Leave unset to use the default hybrid colour scheme |
+| `colorscale` | auto | Plotly colorscale (string or list). Leave unset to use the default hybrid colour scheme; set it for a plain linear scale |
 | `inner_radius` | `0.1` | Size of the centre hole |
 | `ring_width` | `1.0` | Radial growth per year |
 | `start_month` | `1` | Month at 12 o'clock (1 = January) |
-| `log_scale` | `False` | Logarithmic colour normalisation |
 | `vmin`, `vmax` | auto | Colour scale limits |
 | `height`, `width` | `700` | Figure dimensions in pixels |
+| `colourbar` | `False` | Draw a colourbar beside the spiral, labelled in data values |
+| `colourbar_label` | `None` | Title of the colourbar (needs `colourbar=True`) |
+| `dark_mode` | `False` | Dark background with light labels |
+| `max_years` | `9` | Keep only the most recent N spiral years. Older data is dropped silently; pass `None` to keep everything |
+| `agg` | `"mean"` | How to combine several rows on one calendar day: any pandas aggregation name or callable. Use `"sum"` for counts |
 | `cutoff` | auto | Override the cutoff directly with a known value |
 | `cutoff_fn` | auto | Custom cutoff rule as a callable (see below) |
 
@@ -78,16 +89,26 @@ Returns a `(fig, ax)` tuple.
 
 | Parameter | Default | Description |
 |---|---|---|
-| `cmap` | auto | Matplotlib colourmap. Leave unset to use the default hybrid colour scheme |
+| `cmap` | auto | Matplotlib colourmap. Leave unset to use the default hybrid colour scheme; set it for a plain linear scale |
 | `inner_radius` | `0.1` | Size of the centre hole |
 | `ring_width` | `1.0` | Radial growth per year |
 | `start_month` | `1` | Month at 12 o'clock |
-| `log_scale` | `False` | Logarithmic colour normalisation |
 | `vmin`, `vmax` | auto | Colour scale limits |
 | `show_month_labels` | `True` | Show month names around the edge |
 | `show_year_labels` | `True` | Show year numbers in the spiral |
+| `colourbar` | `False` | Draw a colourbar labelled in data values (with `cmap`, matplotlib's normal ticks) |
+| `colourbar_label` | `None` | Title of the colourbar |
+| `dark_mode` | `False` | Dark background with light labels |
+| `max_years` | `9` | Keep only the most recent N spiral years. Older data is dropped silently; pass `None` to keep everything |
+| `agg` | `"mean"` | How to combine several rows on one calendar day: any pandas aggregation name or callable. Use `"sum"` for counts |
 | `cutoff` | auto | Override the cutoff directly with a known value |
 | `cutoff_fn` | auto | Custom cutoff rule as a callable (see below) |
+
+### Your data
+
+The chart expects one value per day. NaN values are dropped. Infinite values are dropped with a warning. Rows that share a calendar day (hourly data, repeated dates) are combined with `agg`, with a warning saying how many. If the median gap between dates is over a day (weekly or monthly data), a warning says tiles will be sparse; the data is not resampled. A timezone on the index is ignored.
+
+The hybrid colour scheme also works for negative and zero-crossing data. Constant data is drawn in a single colour.
 
 ### `SeasonalSpiral(data, **kwargs)` (requires `[matplotlib]`)
 
@@ -158,7 +179,7 @@ fig = plot_spiral(data, cutoff_fn=lognormal_cutoff)
 fig = plot_spiral(data, cutoff_fn=lambda v: np.percentile(v, 95))
 ```
 
-Pass `cmap` / `colorscale` to use a completely different colour scheme, which bypasses the cutoff logic entirely.
+Pass `cmap` / `colorscale` to use a completely different colour scheme: a plain linear scale that bypasses the cutoff logic entirely (`SeasonalSpiral.cutoff` is then `None`). There is no `log_scale` option; the upper half of the hybrid scheme is already logarithmic.
 
 ## Licence
 
