@@ -83,6 +83,19 @@ class TestPlotSpiralStatic:
         assert fig.texts[0].get_text() == "Test title"
         plt.close(fig)
 
+    def test_season_year_labels(self, daily_three_years):
+        fig, ax = plot_spiral_static(daily_three_years, start_month=10)
+        texts = [t.get_text() for t in ax.texts]
+        assert [t for t in texts if "/" in t] == ["2019/20", "2020/21", "2021/22", "2022/23"]
+        assert "2020" not in texts
+        plt.close(fig)
+
+    def test_january_year_labels_plain(self, daily_three_years):
+        fig, ax = plot_spiral_static(daily_three_years)
+        texts = [t.get_text() for t in ax.texts]
+        assert ["2020", "2021", "2022"] == [t for t in texts if t.isdigit()]
+        plt.close(fig)
+
     def test_single_year(self, daily_one_year):
         fig, ax = plot_spiral_static(daily_one_year)
         assert isinstance(fig, matplotlib.figure.Figure)

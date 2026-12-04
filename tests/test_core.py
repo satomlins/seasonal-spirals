@@ -13,6 +13,7 @@ from seasonal_spirals._core import (
     format_value,
     prepare,
     tile_arrays,
+    year_label_text,
 )
 
 
@@ -211,3 +212,19 @@ def test_colourbar_labels_use_one_thousands_style():
     _, labels = colourbar_ticks(prep)
     assert any(lab.endswith("k") for lab in labels)
     assert not any("," in lab for lab in labels)
+
+
+class TestYearLabelText:
+    def test_january_start_unchanged(self):
+        assert year_label_text(2021, 1) == "2021"
+
+    @pytest.mark.parametrize("start_month", [7, 10])
+    def test_season_label(self, start_month):
+        assert year_label_text(2021, start_month) == "2021/22"
+
+    def test_century_rollover(self):
+        assert year_label_text(1999, 7) == "1999/00"
+        assert year_label_text(2099, 10) == "2099/00"
+
+    def test_numpy_int(self):
+        assert year_label_text(np.int64(2021), 10) == "2021/22"

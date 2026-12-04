@@ -20,6 +20,7 @@ from seasonal_spirals._core import (
     month_labels,
     prepare,
     tile_arrays,
+    year_label_text,
     year_labels,
 )
 
@@ -200,7 +201,7 @@ def plot_spiral(
         r=label_rs,
         theta=[4.0] * len(label_rs),
         mode="text",
-        text=[f"<b>{sy}</b>" for sy in years],
+        text=[f"<b>{year_label_text(sy, prep.start_month)}</b>" for sy in years],
         textfont=dict(size=8, color=_year_color),
         textposition="middle right",
         hoverinfo="skip",

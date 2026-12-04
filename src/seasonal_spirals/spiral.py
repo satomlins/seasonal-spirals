@@ -32,6 +32,7 @@ from seasonal_spirals._core import (
     outer_radius,
     prepare,
     tile_arrays,
+    year_label_text,
     year_labels,
 )
 
@@ -228,7 +229,7 @@ class SeasonalSpiral:
             for sy, r_c in zip(years, radii):
                 x, y = self._polar_to_xy(r_c, label_theta)
                 ax.text(
-                    x, y, str(sy),
+                    x, y, year_label_text(sy, prep.start_month),
                     ha="left", va="center",
                     fontsize=year_label_size,
                     color=_year_color, fontweight="bold", zorder=5,

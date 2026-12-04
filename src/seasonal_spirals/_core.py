@@ -279,6 +279,19 @@ def year_labels(prep: Prepared, layout: Layout) -> tuple[np.ndarray, np.ndarray]
     return labelled, radii
 
 
+def year_label_text(year: int, start_month: int) -> str:
+    """Label for a spiral year: ``"2021"`` for a January start, else ``"2021/22"``.
+
+    A spiral year that starts in *start_month* of *year* ends in the next
+    calendar year, so it is written as a season.  The second part is the
+    last two digits of ``year + 1`` (``1999/00``, ``2099/00``).
+    """
+    year = int(year)
+    if start_month == 1:
+        return str(year)
+    return f"{year}/{(year + 1) % 100:02d}"
+
+
 def month_labels(prep: Prepared, layout: Layout) -> list[tuple[float, str, int, float]]:
     """Month label ``(angle_rad, ABBREV, week_num, radius)`` for the latest year."""
     last_sy = prep.max_year

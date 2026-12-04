@@ -73,6 +73,17 @@ class TestPlotSpiralInteractive:
         assert len(scatter_traces) == 1
         assert len(scatter_traces[0].text) == 3  # 2020, 2021, 2022
 
+    def test_season_year_labels(self, daily_three_years):
+        fig = plot_spiral(daily_three_years, start_month=10)
+        trace = [t for t in fig.data if isinstance(t, go.Scatterpolar)][0]
+        assert all("/" in t for t in trace.text)
+        assert trace.text[0] == "<b>2019/20</b>"
+
+    def test_january_year_labels_plain(self, daily_three_years):
+        fig = plot_spiral(daily_three_years)
+        trace = [t for t in fig.data if isinstance(t, go.Scatterpolar)][0]
+        assert list(trace.text) == ["<b>2020</b>", "<b>2021</b>", "<b>2022</b>"]
+
     def test_has_month_annotations(self, daily_three_years):
         fig = plot_spiral(daily_three_years)
         assert len(fig.layout.annotations) == 12
