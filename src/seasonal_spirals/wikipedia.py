@@ -33,9 +33,6 @@ def _headers() -> dict[str, str]:
 
     return {"User-Agent": f"seasonal-spirals/{__version__} ({_PROJECT_URL})"}
 
-# Wikimedia allows at most ~2 years per request; chunk if needed.
-_MAX_DAYS_PER_REQUEST = 730
-
 
 def fetch_pageviews(
     article: str,
@@ -108,27 +105,20 @@ def fetch_pageviews(
     # Encode article title (spaces → underscores, then URL-encode)
     encoded = urllib.parse.quote(article.replace(" ", "_"), safe="")
 
-    all_records: list[tuple[str, int]] = []
+    if start_dt > end_dt:
+        return pd.Series([], dtype=float, name=article)
 
-    # Chunk the request into ≤ _MAX_DAYS_PER_REQUEST windows
-    chunk_start = start_dt
-    while chunk_start <= end_dt:
-        chunk_end = min(
-            chunk_start + pd.Timedelta(days=_MAX_DAYS_PER_REQUEST - 1), end_dt
-        )
-        url = _BASE_URL.format(
-            project=project,
-            agent=agent,
-            article=encoded,
-            start=chunk_start.strftime("%Y%m%d") + "00",
-            end=chunk_end.strftime("%Y%m%d") + "00",
-        )
-
-        data = _get_json(url, retry=retry, delay=retry_delay)
-        for item in data.get("items", []):
-            all_records.append((item["timestamp"][:8], int(item["views"])))
-
-        chunk_start = chunk_end + pd.Timedelta(days=1)
+    url = _BASE_URL.format(
+        project=project,
+        agent=agent,
+        article=encoded,
+        start=start_dt.strftime("%Y%m%d") + "00",
+        end=end_dt.strftime("%Y%m%d") + "00",
+    )
+    data = _get_json(url, retry=retry, delay=retry_delay)
+    all_records = [
+        (item["timestamp"][:8], int(item["views"])) for item in data.get("items", [])
+    ]
 
     if not all_records:
         return pd.Series([], dtype=float, name=article)

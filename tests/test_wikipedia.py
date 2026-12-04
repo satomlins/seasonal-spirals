@@ -116,15 +116,48 @@ class TestFetchPageviews:
         assert " " not in pageview_url
 
     @patch("urllib.request.urlopen")
-    def test_long_range_chunks_requests(self, mock_urlopen):
+    def test_long_range_makes_single_request(self, mock_urlopen):
         mock_urlopen.side_effect = [
             _make_query_response("Python"),
-            _make_response([("20200101", 1)]),
-            _make_response([("20210101", 1)]),
+            _make_response([("20150701", 1), ("20251231", 2)]),
         ]
-        fetch_pageviews("Python", "2020-01-01", "2022-12-31")
-        # First call is title resolution; remaining calls are pageview chunks
-        assert mock_urlopen.call_count > 2
+        result = fetch_pageviews("Python", "2015-01-01", "2025-12-31")
+        # One call to resolve the title, one pageviews request for the whole range
+        assert mock_urlopen.call_count == 2
+        pageview_url = mock_urlopen.call_args_list[1][0][0].full_url
+        assert pageview_url.endswith("/daily/2015010100/2025123100")
+        assert len(result) == 2
+
+    @patch("urllib.request.urlopen")
+    def test_not_found_returns_empty_named_series(self, mock_urlopen):
+        mock_urlopen.side_effect = [
+            _make_query_response("Python"),
+            _http_error(404),
+        ]
+        result = fetch_pageviews("Python", "2022-01-01", "2022-01-02")
+        assert len(result) == 0
+        assert result.dtype == float
+        assert result.name == "Python"
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_pageviews_request_is_retried(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = [
+            _make_query_response("Python"),
+            _http_error(503),
+            _make_response([("20220101", 5)]),
+        ]
+        result = fetch_pageviews("Python", "2022-01-01", "2022-01-01")
+        assert result["2022-01-01"] == 5.0
+        assert mock_urlopen.call_count == 3
+
+    @patch("urllib.request.urlopen")
+    def test_start_after_end_makes_no_pageviews_request(self, mock_urlopen):
+        result = fetch_pageviews(
+            "Python", "2022-02-01", "2022-01-01", resolve_title=False
+        )
+        assert len(result) == 0
+        mock_urlopen.assert_not_called()
 
     @patch("urllib.request.urlopen")
     def test_resolve_title_false_skips_query(self, mock_urlopen):
