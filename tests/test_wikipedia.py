@@ -1,13 +1,15 @@
 """Tests for the Wikipedia pageview fetcher (network calls mocked)."""
 
 import json
+import urllib.error
 from unittest.mock import MagicMock, call, patch
 
 import pandas as pd
 import pytest
 
+import seasonal_spirals
 from seasonal_spirals import fetch_pageviews, fetch_multiple
-from seasonal_spirals.wikipedia import _resolve_title
+from seasonal_spirals.wikipedia import _get_json, _resolve_title
 
 
 def _make_response(records: list[tuple[str, int]]) -> MagicMock:
@@ -230,3 +232,92 @@ class TestFetchMultiple:
         fetch_multiple(["Python"], "2022-01-01", "2022-01-01", resolve_title=False)
         _, kwargs = mock_fetch.call_args
         assert kwargs["resolve_title"] is False
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("seasonal_spirals.wikipedia.fetch_pageviews")
+    def test_no_sleep_after_last_article(self, mock_fetch, mock_sleep):
+        mock_fetch.return_value = pd.Series([], dtype=float)
+        fetch_multiple(["A", "B", "C"], "2022-01-01", "2022-01-31")
+        assert mock_sleep.call_count == 2
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("seasonal_spirals.wikipedia.fetch_pageviews")
+    def test_single_article_does_not_sleep(self, mock_fetch, mock_sleep):
+        mock_fetch.return_value = pd.Series([], dtype=float)
+        fetch_multiple(["A"], "2022-01-01", "2022-01-31")
+        mock_sleep.assert_not_called()
+
+
+def _http_error(code, retry_after=None):
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return urllib.error.HTTPError("http://x", code, "err", headers, None)
+
+
+class TestGetJson:
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_404_returns_empty_without_retry(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = _http_error(404)
+        assert _get_json("http://x", retry=3, delay=2.0) == {}
+        assert mock_urlopen.call_count == 1
+        mock_sleep.assert_not_called()
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_other_4xx_not_retried(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = _http_error(403)
+        with pytest.raises(RuntimeError):
+            _get_json("http://x", retry=3, delay=2.0)
+        assert mock_urlopen.call_count == 1
+        mock_sleep.assert_not_called()
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_5xx_retried_with_normal_delay(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = [_http_error(503), _make_response([("20220101", 5)])]
+        result = _get_json("http://x", retry=3, delay=2.0)
+        assert "items" in result
+        mock_sleep.assert_called_once_with(2.0)
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_5xx_exhausts_retries(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = _http_error(500)
+        with pytest.raises(RuntimeError):
+            _get_json("http://x", retry=3, delay=2.0)
+        assert mock_urlopen.call_count == 3
+        assert mock_sleep.call_count == 2
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_429_honours_numeric_retry_after(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = [_http_error(429, "7"), _make_response([("20220101", 5)])]
+        _get_json("http://x", retry=3, delay=2.0)
+        mock_sleep.assert_called_once_with(7.0)
+
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_429_retry_after_capped_at_60(self, mock_urlopen, mock_sleep):
+        mock_urlopen.side_effect = [_http_error(429, "3600"), _make_response([("20220101", 5)])]
+        _get_json("http://x", retry=3, delay=2.0)
+        mock_sleep.assert_called_once_with(60.0)
+
+    @pytest.mark.parametrize("header", [None, "Wed, 21 Oct 2026 07:28:00 GMT", "-5"])
+    @patch("seasonal_spirals.wikipedia.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_429_without_usable_retry_after_uses_delay(self, mock_urlopen, mock_sleep, header):
+        mock_urlopen.side_effect = [_http_error(429, header), _make_response([("20220101", 5)])]
+        _get_json("http://x", retry=3, delay=2.0)
+        mock_sleep.assert_called_once_with(2.0)
+
+    @patch("urllib.request.urlopen")
+    def test_user_agent_has_version_and_no_email(self, mock_urlopen):
+        mock_urlopen.return_value = _make_response([("20220101", 5)])
+        _get_json("http://x", retry=1, delay=0)
+        req = mock_urlopen.call_args[0][0]
+        agent = req.get_header("User-agent")
+        assert agent == (
+            f"seasonal-spirals/{seasonal_spirals.__version__} "
+            "(https://github.com/satomlins/seasonal-spirals)"
+        )
+        assert "@" not in agent

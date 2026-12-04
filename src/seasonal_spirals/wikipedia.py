@@ -22,12 +22,16 @@ _BASE_URL = (
     "/{project}/all-access/{agent}/{article}/daily/{start}/{end}"
 )
 
-_HEADERS = {
-    "User-Agent": (
-        "seasonal-spirals/0.1 "
-        "(https://github.com/; python package demo)"
-    )
-}
+_PROJECT_URL = "https://github.com/satomlins/seasonal-spirals"
+
+# Longest pause honoured from a Retry-After header on HTTP 429.
+_MAX_RETRY_AFTER = 60.0
+
+
+def _headers() -> dict[str, str]:
+    from seasonal_spirals import __version__
+
+    return {"User-Agent": f"seasonal-spirals/{__version__} ({_PROJECT_URL})"}
 
 # Wikimedia allows at most ~2 years per request; chunk if needed.
 _MAX_DAYS_PER_REQUEST = 730
@@ -159,7 +163,7 @@ def fetch_multiple(
     project : str, optional
         Wikimedia project. Default ``"en.wikipedia"``.
     agent : str, optional
-        Agent filter (``"user"`` by default — human traffic only).
+        Agent filter (``"user"`` by default - human traffic only).
         See :func:`fetch_pageviews` for all valid values.
     retry, retry_delay
         Passed through to :func:`fetch_pageviews`.
@@ -173,7 +177,7 @@ def fetch_multiple(
         so callers can look up results by the name they supplied.
     """
     result: dict[str, pd.Series] = {}
-    for article in articles:
+    for i, article in enumerate(articles):
         result[article] = fetch_pageviews(
             article,
             start=start,
@@ -184,8 +188,9 @@ def fetch_multiple(
             retry_delay=retry_delay,
             resolve_title=resolve_title,
         )
-        # Be polite to the API
-        time.sleep(0.3)
+        # Be polite to the API (no pause needed after the last article)
+        if i < len(articles) - 1:
+            time.sleep(0.3)
     return result
 
 
@@ -235,10 +240,29 @@ def _resolve_title(article: str, project: str, retry: int, delay: float) -> str:
     return page.get("title", article)
 
 
+def _retry_after(exc: urllib.error.HTTPError, default: float) -> float:
+    """Seconds to wait after a 429: a numeric Retry-After (capped), else *default*."""
+    header = exc.headers.get("Retry-After") if exc.headers is not None else None
+    try:
+        seconds = float(header)
+    except (TypeError, ValueError):
+        return default
+    if seconds < 0:
+        return default
+    return min(seconds, _MAX_RETRY_AFTER)
+
+
 def _get_json(url: str, retry: int, delay: float) -> dict:
-    req = urllib.request.Request(url, headers=_HEADERS)
+    """GET *url* and parse the JSON body.
+
+    404 returns ``{}``.  Other 4xx errors are not retried, except 429, which
+    waits for the numeric ``Retry-After`` header (at most 60 s) or *delay*.
+    Server errors and network errors are retried up to *retry* attempts.
+    """
+    req = urllib.request.Request(url, headers=_headers())
     last_err: Optional[Exception] = None
     for attempt in range(retry):
+        wait = delay
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return json.loads(resp.read())
@@ -247,8 +271,12 @@ def _get_json(url: str, retry: int, delay: float) -> dict:
                 # Article not found  - return empty rather than retrying
                 return {}
             last_err = exc
+            if exc.code == 429:
+                wait = _retry_after(exc, delay)
+            elif 400 <= exc.code < 500:
+                break  # the request itself is wrong; retrying cannot help
         except Exception as exc:  # noqa: BLE001
             last_err = exc
         if attempt < retry - 1:
-            time.sleep(delay)
+            time.sleep(wait)
     raise RuntimeError(f"Failed to fetch {url}") from last_err
