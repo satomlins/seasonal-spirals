@@ -31,7 +31,7 @@ All notable changes to this project will be documented in this file.
 - Wikipedia fetcher: the User-Agent is `seasonal-spirals/<version> (https://github.com/satomlins/seasonal-spirals)`; 4xx errors other than 429 are not retried; a 429 waits for a numeric `Retry-After` (at most 60 s); `fetch_multiple` no longer sleeps after the last article.
 - `fetch_pageviews` makes one request for the whole date range. The 730-day chunking is gone (a single request returned all 4,172 days from 2015-07-01 in testing).
 - Development status is now Beta.
-- CI runs Python 3.10 to 3.15 plus a lowest-dependency-versions job. The publish workflow runs the tests and checks that the tag matches `pyproject.toml` before uploading.
+- CI runs Python 3.10 to 3.14 plus a lowest-dependency-versions job. The publish workflow runs the tests and checks that the tag matches `pyproject.toml` before uploading.
 - README images regenerated with this version from live Wikipedia data (`scripts/make_readme_images.py`), and credit added for the original design and the palette source.
 - README documents `dark_mode`, `max_years` (silently keeps only the most recent N spiral years), `agg`, `colourbar` and the `export` extra.
 

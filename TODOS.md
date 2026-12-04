@@ -34,6 +34,9 @@
 - **Priority:** P2
   Python 3.10 reached end of life in October 2026 but is still the floor in `requires-python`. Decide when to raise it to 3.11.
 
+- **Priority:** P2
+  Add Python 3.15 to the CI matrix and classifiers. It failed at install because the locked `pillow` and `rpds-py` have no 3.15 wheels; bump those in `uv.lock` first.
+
 ## Completed
 
 - Demo page build script (`docs/build_demo.py`) and Pages workflow, season year labels, `py.typed`, CI matrix, publish checks, README images script.
