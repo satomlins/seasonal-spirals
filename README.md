@@ -8,7 +8,7 @@ Turn any daily time series into a seasonal spiral chart.
 
 Each ring is one year. The angle is the time of year. The colour is the value. If your data has a seasonal pattern, it jumps out immediately. You can see it coiling around year after year.
 
-Inspired by [Wikipulse](https://wikipulse.toolforge.org/), which does this for Wikipedia pageview traffic.
+The design comes from Yuri Vishnevsky's [Seasonal spirals](https://observablehq.com/@yurivish/seasonal-spirals) notebook on Observable. The colour palette was sampled from the legend on [Wikipulse](https://wikipulse.toolforge.org/), which draws the same kind of chart for Wikipedia pageviews.
 
 ## Installation
 
@@ -72,7 +72,7 @@ Returns a Plotly `Figure` with hover tooltips. Call `.show()`, `.write_html()`, 
 | `colorscale` | auto | Plotly colorscale (string or list). Leave unset to use the default hybrid colour scheme; set it for a plain linear scale |
 | `inner_radius` | `0.1` | Size of the centre hole |
 | `ring_width` | `1.0` | Radial growth per year |
-| `start_month` | `1` | Month at 12 o'clock (1 = January) |
+| `start_month` | `1` | Month at 12 o'clock (1 = January). Any other value labels the rings as seasons, such as 2021/22 |
 | `vmin`, `vmax` | auto | Colour scale limits |
 | `height`, `width` | `700` | Figure dimensions in pixels |
 | `colourbar` | `False` | Draw a colourbar beside the spiral, labelled in data values |
@@ -92,7 +92,7 @@ Returns a `(fig, ax)` tuple.
 | `cmap` | auto | Matplotlib colourmap. Leave unset to use the default hybrid colour scheme; set it for a plain linear scale |
 | `inner_radius` | `0.1` | Size of the centre hole |
 | `ring_width` | `1.0` | Radial growth per year |
-| `start_month` | `1` | Month at 12 o'clock |
+| `start_month` | `1` | Month at 12 o'clock. Any other value labels the rings as seasons, such as 2021/22 |
 | `vmin`, `vmax` | auto | Colour scale limits |
 | `show_month_labels` | `True` | Show month names around the edge |
 | `show_year_labels` | `True` | Show year numbers in the spiral |

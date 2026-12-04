@@ -26,5 +26,15 @@
 - **Priority:** P3
   `tile_geometry` is exported but has no input validation - negative `day_offset` produces negative angles with no error. Add precondition assertion or document.
 
+## Release and hosting
+
+- **Priority:** P1
+  Enable GitHub Pages (Source: GitHub Actions) once `pages.yml` is on main, then link the demo page from the README and the repo homepage.
+
+- **Priority:** P2
+  Python 3.10 reached end of life in October 2026 but is still the floor in `requires-python`. Decide when to raise it to 3.11.
+
 ## Completed
+
+- Demo page build script (`docs/build_demo.py`) and Pages workflow, season year labels, `py.typed`, CI matrix, publish checks, README images script.
 

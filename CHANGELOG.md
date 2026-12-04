@@ -22,11 +22,16 @@ All notable changes to this project will be documented in this file.
 - `plot_spiral(colourbar=True)`: a colourbar labelled in data values, titled by `colourbar_label`, dark-mode aware. Off by default, so the default figure is unchanged.
 - `agg` parameter (default `"mean"`) on `plot_spiral`, `plot_spiral_static` and `SeasonalSpiral`. Several rows on one calendar day (sub-daily or repeated dates) are combined with it, with a `UserWarning` giving the number of rows combined. Use `agg="sum"` for counts.
 - `UserWarning` when infinite values are dropped (they were previously passed through), and when the median gap between dates is over a day (weekly or monthly data; the chart expects daily data and is not resampled).
+- Year labels read as seasons (`2021/22`) when `start_month` is not 1, on both backends. January starts are unchanged.
+- `py.typed` marker, so type checkers use the package's annotations.
 - `seasonal_spirals._core`: validation, cleaning, tile arrays, label positions and colourbar ticks, shared by both backends and vectorised with numpy (no per-row Python loop).
 
 ### Changed
 - Plotly hover uses `customdata` and a `hovertemplate` (same visible text) instead of one prebuilt string per tile. The 9-year HTML file shrinks from 567 KB to 316 KB (without plotly.js).
 - Wikipedia fetcher: the User-Agent is `seasonal-spirals/<version> (https://github.com/satomlins/seasonal-spirals)`; 4xx errors other than 429 are not retried; a 429 waits for a numeric `Retry-After` (at most 60 s); `fetch_multiple` no longer sleeps after the last article.
+- `fetch_pageviews` makes one request for the whole date range. The 730-day chunking is gone; the API returned 4,172 daily rows for a single request on 2026-12-04.
+- Development status is now Beta. CI runs Python 3.10 to 3.15 and a job with the lowest allowed dependency versions; the publish workflow runs the tests and checks that the tag matches the version in `pyproject.toml` before uploading.
+- README images regenerated with this version from live Wikipedia data (`scripts/make_readme_images.py`), and credit added for the original design and the palette source.
 - README documents `dark_mode`, `max_years` (silently keeps only the most recent N spiral years), `agg`, `colourbar` and the `export` extra.
 
 ## [0.3.1] - 2026-04-08
