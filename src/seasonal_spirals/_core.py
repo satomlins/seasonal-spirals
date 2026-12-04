@@ -296,12 +296,17 @@ def month_labels(prep: Prepared, layout: Layout) -> list[tuple[float, str, int, 
 # Colourbar ticks
 # ----------------------------------------------------------------------
 
-def format_value(v: float) -> str:
-    """Compact label: 1,200 / 15k / 2.3M (up to 3 significant figures)."""
+def format_value(v: float, k_from: float = 1e4) -> str:
+    """Compact label: 1,200 / 15k / 2.3M (up to 3 significant figures).
+
+    *k_from* is where the "k" suffix starts; colourbar labels lower it to
+    1,000 when the bar also shows 10k or more, so one bar never mixes
+    "6,000" with "10k".
+    """
     if v == 0:
         return "0"
     a = abs(v)
-    for threshold, divisor, suffix in ((1e9, 1e9, "B"), (1e6, 1e6, "M"), (1e4, 1e3, "k")):
+    for threshold, divisor, suffix in ((1e9, 1e9, "B"), (1e6, 1e6, "M"), (k_from, 1e3, "k")):
         if a >= threshold:
             return f"{v / divisor:.3g}{suffix}"
     if a >= 1000:
@@ -379,4 +384,6 @@ def colourbar_ticks(prep: Prepared) -> tuple[list[float], list[str]]:
         if all(abs(positions[i] - positions[j]) >= MIN_TICK_GAP for j in kept):
             kept.append(i)
     kept.sort(key=lambda i: positions[i])
-    return [float(positions[i]) for i in kept], [format_value(values[i]) for i in kept]
+    k_from = 1e3 if max(abs(values[i]) for i in kept) >= 1e4 else 1e4
+    return ([float(positions[i]) for i in kept],
+            [format_value(values[i], k_from) for i in kept])

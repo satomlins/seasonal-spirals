@@ -180,6 +180,11 @@ class TestColourbarTicks:
     def test_format_value(self, value, text):
         assert format_value(value) == text
 
+    def test_format_value_k_from(self):
+        assert format_value(6000, k_from=1e3) == "6k"
+        assert format_value(500, k_from=1e3) == "500"
+        assert format_value(6000) == "6,000"
+
 
 class TestShortRanges:
     @pytest.mark.parametrize("n_days", [1, 3, 6, 20])
@@ -190,3 +195,19 @@ class TestShortRanges:
         assert np.all((tiles.colour >= 0) & (tiles.colour <= 1))
         positions, labels = colourbar_ticks(prep)
         assert len(positions) == len(labels) >= 1
+
+
+def test_colourbar_labels_use_one_thousands_style():
+    """A bar that reaches 10k labels its thousands as "k" too, never "6,000"."""
+    import numpy as np
+    import pandas as pd
+    from seasonal_spirals._core import prepare, colourbar_ticks
+
+    idx = pd.date_range("2016-01-01", "2023-12-31")
+    rng = np.random.default_rng(42)
+    vals = 2000 + rng.gamma(2, 800, len(idx))
+    vals[rng.random(len(idx)) < 0.01] *= 20
+    prep = prepare(pd.Series(vals.round(), index=idx))
+    _, labels = colourbar_ticks(prep)
+    assert any(lab.endswith("k") for lab in labels)
+    assert not any("," in lab for lab in labels)
