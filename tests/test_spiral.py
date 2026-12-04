@@ -40,10 +40,13 @@ class TestSeasonalSpiral:
         assert isinstance(ax, plt.Axes)
         plt.close(fig)
 
-    def test_log_scale(self, daily_three_years):
-        import matplotlib.colors as mcolors
-        s = SeasonalSpiral(daily_three_years, log_scale=True)
-        assert isinstance(s.norm, mcolors.LogNorm)
+    def test_log_scale_removed(self, daily_three_years):
+        with pytest.raises(TypeError):
+            SeasonalSpiral(daily_three_years, log_scale=True)
+
+    def test_cutoff_always_exists(self, daily_three_years):
+        assert SeasonalSpiral(daily_three_years).cutoff is not None
+        assert SeasonalSpiral(daily_three_years, cmap="plasma").cutoff is None
 
     def test_custom_figsize(self, daily_one_year):
         s = SeasonalSpiral(daily_one_year)
@@ -85,10 +88,9 @@ class TestPlotSpiralStatic:
         assert isinstance(fig, matplotlib.figure.Figure)
         plt.close(fig)
 
-    def test_log_scale(self, daily_three_years):
-        fig, ax = plot_spiral_static(daily_three_years, log_scale=True)
-        assert isinstance(fig, matplotlib.figure.Figure)
-        plt.close(fig)
+    def test_log_scale_removed(self, daily_three_years):
+        with pytest.raises(TypeError):
+            plot_spiral_static(daily_three_years, log_scale=True)
 
     def test_no_month_labels(self, daily_one_year):
         fig, ax = plot_spiral_static(daily_one_year, show_month_labels=False, show_year_labels=False)
@@ -128,3 +130,77 @@ class TestPlotSpiralStatic:
         fig, ax = s.plot()
         assert isinstance(fig, matplotlib.figure.Figure)
         plt.close(fig)
+
+
+class TestColourbar:
+    def _ticks(self, cbar_ax):
+        labels = [t.get_text() for t in cbar_ax.get_yticklabels()]
+        return list(cbar_ax.get_yticks()), labels
+
+    def test_ticks_are_data_values_within_unit_interval(self):
+        dates = pd.date_range("2020-01-01", "2022-12-31", freq="D")
+        data = pd.Series(np.random.default_rng(0).gamma(2, 1000, len(dates)).round(), index=dates)
+        fig, ax = plot_spiral_static(data, colourbar=True)
+        cbar_ax = fig.axes[-1]
+        positions, labels = self._ticks(cbar_ax)
+        assert len(labels) >= 3
+        assert all(0.0 <= p <= 1.0 for p in positions)
+        # Labels are data values (not 0.0 ... 1.0) and lie within the data range.
+        assert "0.5" not in labels
+        assert all(any(c.isdigit() for c in label) for label in labels)
+        plt.close(fig)
+
+    def test_bar_still_uses_wikispiral_cmap_and_unit_norm(self):
+        dates = pd.date_range("2020-01-01", "2022-12-31", freq="D")
+        data = pd.Series(np.random.default_rng(0).gamma(2, 1000, len(dates)), index=dates)
+        fig, ax = plot_spiral_static(data, colourbar=True)
+        cbar_ax = fig.axes[-1]
+        assert cbar_ax.get_ylim() == (0.0, 1.0)
+        plt.close(fig)
+
+    def test_user_cmap_keeps_normal_ticks(self, daily_three_years):
+        fig, ax = plot_spiral_static(daily_three_years, cmap="plasma", colourbar=True)
+        cbar_ax = fig.axes[-1]
+        lo, hi = cbar_ax.get_ylim()
+        assert lo == pytest.approx(daily_three_years.min())
+        assert hi == pytest.approx(daily_three_years.max())
+        plt.close(fig)
+
+    def test_dark_mode_colours_ticks(self, daily_three_years):
+        fig, ax = plot_spiral_static(daily_three_years, colourbar=True, dark_mode=True)
+        cbar_ax = fig.axes[-1]
+        assert matplotlib.colors.to_hex(cbar_ax.get_yticklabels()[0].get_color()) == "#e6edf3"
+        plt.close(fig)
+
+    def test_constant_data_single_tick(self):
+        dates = pd.date_range("2022-01-01", "2022-06-30", freq="D")
+        data = pd.Series(7.0, index=dates)
+        fig, ax = plot_spiral_static(data, colourbar=True)
+        positions, labels = self._ticks(fig.axes[-1])
+        assert labels == ["7"]
+        assert positions == [0.25]
+        plt.close(fig)
+
+
+class TestColours:
+    def test_constant_data_maps_to_quarter(self):
+        dates = pd.date_range("2022-01-01", "2022-03-31", freq="D")
+        s = SeasonalSpiral(pd.Series(5.0, index=dates))
+        fig, ax = s.plot()
+        expected = s.cmap(0.25)
+        coll = ax.collections[0]
+        assert np.allclose(coll.get_facecolors(), expected)
+        plt.close(fig)
+
+    def test_negative_data_renders(self):
+        dates = pd.date_range("2021-01-01", "2022-12-31", freq="D")
+        data = pd.Series(np.random.default_rng(1).normal(0, 5, len(dates)), index=dates)
+        fig, ax = plot_spiral_static(data, colourbar=True)
+        assert isinstance(fig, matplotlib.figure.Figure)
+        plt.close(fig)
+
+
+def test_single_day_renders():
+    fig, ax = plot_spiral_static(pd.Series([3.0], index=pd.to_datetime(["2024-05-05"])), colourbar=True)
+    assert isinstance(fig, matplotlib.figure.Figure)
+    plt.close(fig)

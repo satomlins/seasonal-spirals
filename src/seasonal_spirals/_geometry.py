@@ -12,12 +12,18 @@ Radial values increase outward from the centre.
 from __future__ import annotations
 
 import calendar
-from typing import Optional
 
 import numpy as np
 import pandas as pd
 
-N_WEEKS: int = 52
+# One spiral year is drawn as 53 Monday-to-Sunday week slots.  A 365 or 366
+# day year touches at most 53 Monday-aligned weeks, and the only day that can
+# land in slot 53 (a Monday, in a 366-day year that starts on a Sunday) wraps
+# round to angle 0 on the next ring, where that weekday band is empty.  So no
+# two dates ever share a tile.
+N_WEEKS: int = 53
+DAYS_PER_WEEK: int = 7
+SLOT_RAD: float = 2.0 * np.pi / N_WEEKS
 MONTH_ABBREVS: list[str] = list(calendar.month_abbr[1:])
 
 
@@ -61,24 +67,6 @@ def spiral_year_start(sy: int, start_month: int) -> pd.Timestamp:
     return pd.Timestamp(year=sy, month=start_month, day=1)
 
 
-def trim_to_max_years(
-    data: pd.Series,
-    start_month: int,
-    max_years: Optional[int],
-) -> pd.Series:
-    """Return *data* trimmed to the most recent *max_years* spiral years.
-
-    If the data spans fewer than *max_years* years, it is returned unchanged.
-    """
-    if max_years is None or max_years <= 0:
-        return data
-    all_years = sorted(set(spiral_year(dt, start_month) for dt in data.index))
-    if len(all_years) <= max_years:
-        return data
-    keep = set(all_years[-max_years:])
-    return data[data.index.map(lambda dt: spiral_year(dt, start_month) in keep)]
-
-
 def tile_geometry(
     day_offset: int,
     year_idx: int,
@@ -120,20 +108,41 @@ def tile_geometry(
         North.  *r_inner* and *r_outer* are the inner and outer radii of the
         tile's day-of-week band.
     """
-    _week_increment = (ring_width + year_gap) / N_WEEKS
-    _day_band = ring_width / 7.0
+    arc_start, arc_width, r_inner, r_outer = tile_geometry_arrays(
+        day_offset, year_idx, weekday, inner_radius, ring_width,
+        week_gap, year_gap, year_start_weekday,
+    )
+    return float(arc_start), float(arc_width), float(r_inner), float(r_outer)
 
-    week_num = min((day_offset + year_start_weekday) // 7, N_WEEKS - 1)
-    slot_rad = 2.0 * np.pi / N_WEEKS
-    arc_width = slot_rad * (1.0 - week_gap)
-    arc_start = week_num * slot_rad
+
+def tile_geometry_arrays(
+    day_offset,
+    year_idx,
+    weekday,
+    inner_radius: float,
+    ring_width: float,
+    week_gap: float,
+    year_gap: float,
+    year_start_weekday=0,
+):
+    """Vectorised :func:`tile_geometry`: the same formula on numpy arrays.
+
+    All of ``day_offset``, ``year_idx``, ``weekday`` and ``year_start_weekday``
+    may be scalars or arrays of one shape.  This is the single implementation;
+    :func:`tile_geometry` calls it with scalars.  Returns
+    ``(arc_start, arc_width, r_inner, r_outer)``.
+    """
+    week_increment = (ring_width + year_gap) / N_WEEKS
+    day_band = ring_width / DAYS_PER_WEEK
+
+    week_num = (day_offset + year_start_weekday) // DAYS_PER_WEEK
+    arc_start = week_num * SLOT_RAD
+    arc_width = np.full_like(arc_start, SLOT_RAD * (1.0 - week_gap), dtype=float)
 
     total_weeks = year_idx * N_WEEKS + week_num
-    base_r = inner_radius + total_weeks * _week_increment
-    r_inner = base_r + weekday * _day_band
-    r_outer = r_inner + _day_band
-
-    return float(arc_start), float(arc_width), float(r_inner), float(r_outer)
+    r_inner = inner_radius + total_weeks * week_increment + weekday * day_band
+    r_outer = r_inner + day_band
+    return arc_start, arc_width, r_inner, r_outer
 
 
 def month_label_positions(
@@ -176,11 +185,11 @@ def month_label_positions(
     -------
     list of (angle_rad, abbrev, week_num, r_label)
         *angle_rad* is clockwise from North.  *abbrev* is the uppercase
-        3-letter month name.  *week_num* is the week slot (0-51).
+        3-letter month name.  *week_num* is the week slot (0-52).
         *r_label* is the radial distance at which to place the label.
     """
     _week_increment = (ring_width + year_gap) / N_WEEKS
-    last_week = min((last_day_offset + year_start_weekday) // 7, N_WEEKS - 1)
+    last_week = (last_day_offset + year_start_weekday) // DAYS_PER_WEEK
     results: list[tuple[float, str, int, float]] = []
 
     for m in range(12):
@@ -193,8 +202,8 @@ def month_label_positions(
         # Use the 15th of the month as the label anchor (midpoint of the month)
         ts_mid = pd.Timestamp(year=cal_year, month=month_num, day=15)
         day_off = (ts_mid - year_start_ts).days
-        week_num = min((day_off + year_start_weekday) // 7, N_WEEKS - 1)
-        angle = (day_off + year_start_weekday) / (N_WEEKS * 7) * 2.0 * np.pi
+        week_num = (day_off + year_start_weekday) // DAYS_PER_WEEK
+        angle = (day_off + year_start_weekday) / (N_WEEKS * DAYS_PER_WEEK) * 2.0 * np.pi
 
         if week_num <= last_week + 1:
             outermost_total = last_year_idx * N_WEEKS + week_num

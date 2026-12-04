@@ -4,11 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from seasonal_spirals._core import Layout, prepare, spiral_years, tile_arrays, trim_to_max_years
 from seasonal_spirals._geometry import (
     N_WEEKS,
+    SLOT_RAD,
     spiral_year,
     spiral_year_start,
-    trim_to_max_years,
     tile_geometry,
     month_label_positions,
 )
@@ -121,19 +122,25 @@ class TestTileGeometry:
         slot_rad = 2.0 * np.pi / N_WEEKS
         assert arc_width < slot_rad
 
-    def test_day_offset_clamped_to_last_week(self):
-        # day_offset beyond 52 weeks should clamp to week 51
-        _, _, _, _ = tile_geometry(
-            400, 0, 0, inner_radius=0.1, ring_width=1.0, week_gap=0.06, year_gap=0.15
+    def test_no_clamp_past_last_week(self):
+        # Slot 53 (the overflow of a 366-day year starting on a Sunday) is
+        # drawn at angle 2 pi, i.e. the start of the next ring, not clamped.
+        arc_start, _, _, _ = tile_geometry(
+            365, 0, 0, inner_radius=0.1, ring_width=1.0, week_gap=0.06, year_gap=0.15,
+            year_start_weekday=6,
         )
-        # No error means clamping works; verify clamped week
-        arc_start_clamped, _, _, _ = tile_geometry(
-            51 * 7, 0, 0, inner_radius=0.1, ring_width=1.0, week_gap=0.06, year_gap=0.15
-        )
-        arc_start_beyond, _, _, _ = tile_geometry(
-            400, 0, 0, inner_radius=0.1, ring_width=1.0, week_gap=0.06, year_gap=0.15
-        )
-        assert arc_start_clamped == pytest.approx(arc_start_beyond)
+        assert arc_start == pytest.approx(2.0 * np.pi)
+
+    def test_n_weeks_is_53(self):
+        assert N_WEEKS == 53
+        assert SLOT_RAD == pytest.approx(2.0 * np.pi / 53)
+
+    def test_overflow_tile_sits_on_next_rings_first_week(self):
+        # The Monday in slot 53 of year 0 lands exactly where year 1's slot 0,
+        # Monday band would be (which a Sunday-start year leaves empty).
+        over = tile_geometry(365, 0, 0, 0.1, 1.0, 0.06, 0.15, year_start_weekday=6)
+        nxt = tile_geometry(0, 1, 0, 0.1, 1.0, 0.06, 0.15, year_start_weekday=0)
+        assert over[2] == pytest.approx(nxt[2])  # r_inner
 
     def test_adjacent_weeks_non_overlapping(self):
         # arc_start + arc_width of week N must not exceed arc_start of week N+1
@@ -206,6 +213,40 @@ class TestTileGeometry:
         # Radii should increase with weekday (Mon innermost, Sun outermost)
         assert r_inners == sorted(r_inners)
         assert r_outers == sorted(r_outers)
+
+
+class TestCollisionFree:
+    @pytest.mark.parametrize("start_month", range(1, 13))
+    def test_no_two_dates_share_a_tile(self, start_month):
+        # Every date 1900-2100 gets its own (arc_start, r_inner) pair.
+        dates = pd.date_range("1900-01-01", "2100-12-31", freq="D")
+        series = pd.Series(np.arange(len(dates), dtype=float), index=dates)
+        prep = prepare(series, start_month=start_month, max_years=None)
+        tiles = tile_arrays(prep, Layout())
+        pairs = np.round(np.column_stack([tiles.arc_start, tiles.r_inner]), 9)
+        assert len(np.unique(pairs, axis=0)) == len(dates)
+
+    def test_vectorised_matches_scalar_tile_geometry(self):
+        dates = pd.date_range("2019-03-01", "2022-02-28", freq="D")
+        series = pd.Series(np.arange(len(dates), dtype=float), index=dates)
+        prep = prepare(series, start_month=3, max_years=None)
+        tiles = tile_arrays(prep, Layout())
+        for i in range(0, len(dates), 37):
+            dt = dates[i]
+            sy = spiral_year(dt, 3)
+            ys = spiral_year_start(sy, 3)
+            expected = tile_geometry(
+                (dt - ys).days, sy - prep.min_year, dt.weekday(),
+                0.1, 1.0, 0.06, 0.15, year_start_weekday=ys.weekday(),
+            )
+            got = (tiles.arc_start[i], tiles.arc_width[i], tiles.r_inner[i], tiles.r_outer[i])
+            assert got == pytest.approx(expected)
+
+    def test_spiral_years_matches_scalar(self):
+        dates = pd.date_range("2020-01-01", "2022-12-31", freq="D")
+        for start_month in (1, 4, 12):
+            expected = [spiral_year(d, start_month) for d in dates]
+            assert list(spiral_years(dates, start_month)) == expected
 
 
 class TestMonthLabelPositions:

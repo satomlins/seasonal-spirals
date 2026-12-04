@@ -43,9 +43,9 @@ class TestPlotSpiralInteractive:
         trace = next(t for t in fig.data if isinstance(t, go.Barpolar))
         assert len(trace.r) == n_valid
 
-    def test_log_scale(self, daily_three_years):
-        fig = plot_spiral(daily_three_years, log_scale=True)
-        assert isinstance(fig, go.Figure)
+    def test_log_scale_removed(self, daily_three_years):
+        with pytest.raises(TypeError):
+            plot_spiral(daily_three_years, log_scale=True)
 
     def test_custom_vmin_vmax(self, daily_three_years):
         fig = plot_spiral(daily_three_years, vmin=20.0, vmax=80.0)
@@ -108,3 +108,74 @@ class TestPlotSpiralInteractive:
         scatter_traces = [t for t in fig.data if isinstance(t, go.Scatterpolar)]
         # Should have 3 year labels: 2020, 2021, 2022
         assert len(scatter_traces[0].text) == 3
+
+
+class TestColourbar:
+    def _data(self):
+        dates = pd.date_range("2020-01-01", "2022-12-31", freq="D")
+        return pd.Series(np.random.default_rng(0).gamma(2, 1000, len(dates)).round(), index=dates)
+
+    def test_default_has_no_colourbar(self):
+        fig = plot_spiral(self._data())
+        assert fig.data[0].marker.showscale is False
+
+    def test_colourbar_ticks_are_data_values_in_unit_interval(self):
+        fig = plot_spiral(self._data(), colourbar=True, colourbar_label="Views")
+        marker = fig.data[0].marker
+        assert marker.showscale is True
+        bar = marker.colorbar
+        assert len(bar.tickvals) == len(bar.ticktext) >= 3
+        assert all(0.0 <= v <= 1.0 for v in bar.tickvals)
+        assert list(bar.tickvals) == sorted(bar.tickvals)
+        assert bar.title.text == "Views"
+        assert "0.5" not in bar.ticktext
+
+    def test_colourbar_keeps_colourscale(self):
+        from seasonal_spirals._colourmap import WIKISPIRAL_PLOTLY
+        fig = plot_spiral(self._data(), colourbar=True)
+        assert [list(x) for x in fig.data[0].marker.colorscale] == [
+            [p, c] for p, c in WIKISPIRAL_PLOTLY
+        ]
+
+    def test_colourbar_leaves_label_annotations_alone(self):
+        # Month labels sit on the hidden Cartesian axes, whose ranges must not
+        # depend on whether the colourbar is shown.
+        a = plot_spiral(self._data())
+        b = plot_spiral(self._data(), colourbar=True)
+        assert a.layout.xaxis.range == b.layout.xaxis.range
+        assert a.layout.yaxis.range == b.layout.yaxis.range
+        assert [(x.x, x.y) for x in a.layout.annotations] == [(x.x, x.y) for x in b.layout.annotations]
+
+    def test_user_colorscale_colourbar(self):
+        fig = plot_spiral(self._data(), colorscale="Viridis", colourbar=True)
+        bar = fig.data[0].marker.colorbar
+        assert all(0.0 <= v <= 1.0 for v in bar.tickvals)
+
+    def test_constant_data(self):
+        dates = pd.date_range("2022-01-01", "2022-03-31", freq="D")
+        fig = plot_spiral(pd.Series(4.0, index=dates), colourbar=True)
+        assert set(fig.data[0].marker.color) == {0.25}
+        assert list(fig.data[0].marker.colorbar.tickvals) == [0.25]
+        assert list(fig.data[0].marker.colorbar.ticktext) == ["4"]
+
+
+class TestHover:
+    def test_customdata_and_template(self):
+        dates = pd.date_range("2024-01-01", periods=10, freq="D")
+        fig = plot_spiral(pd.Series(np.arange(10) * 123.0, index=dates))
+        trace = fig.data[0]
+        assert trace.customdata[0][0] == "Mon 01 Jan 2024"
+        assert trace.customdata[1][1] == 123.0
+        assert trace.hovertemplate == (
+            "<b>%{customdata[0]}</b><br>Value: %{customdata[1]:,.0f}<extra></extra>"
+        )
+
+    def test_decimal_data_uses_three_significant_figures(self):
+        dates = pd.date_range("2024-01-01", periods=10, freq="D")
+        fig = plot_spiral(pd.Series(np.linspace(0.1, 1.234, 10), index=dates))
+        assert ":,.3g" in fig.data[0].hovertemplate
+
+
+def test_single_day_renders():
+    fig = plot_spiral(pd.Series([3.0], index=pd.to_datetime(["2024-05-05"])), colourbar=True)
+    assert len(fig.data[0].r) == 1

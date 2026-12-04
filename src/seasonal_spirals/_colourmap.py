@@ -80,7 +80,17 @@ class HybridNorm:
 
     [vmin, cutoff] -> [0.0, 0.5]  linearly
     [cutoff, vmax] -> [0.5, 1.0]  logarithmically
+
+    When ``cutoff > 0`` the upper half is a plain ``log10`` scale.  A log of a
+    non-positive number is undefined, so when ``cutoff <= 0`` (negative or
+    zero-crossing data) the upper half uses ``log1p`` of the distance above the
+    cutoff instead.  It is still monotonic and still ends at 1.0 for ``vmax``.
+
+    If ``vmax <= vmin`` (constant data) every value maps to 0.25, the middle of
+    the linear half.
     """
+
+    CONSTANT_VALUE = 0.25
 
     def __init__(self, vmin: float, vmax: float, cutoff: float) -> None:
         self.vmin = vmin
@@ -89,8 +99,19 @@ class HybridNorm:
         self._log_cutoff = np.log10(max(cutoff, 1e-10))
         self._log_vmax = np.log10(max(vmax, 1e-10))
 
+        # Length scale for the log1p branch (only used when cutoff <= 0).
+        if cutoff - vmin > 0:
+            self.scale = float(cutoff - vmin)
+        elif vmax - vmin > 0:
+            self.scale = float(vmax - vmin)
+        else:
+            self.scale = 1.0
+
     def __call__(self, values: npt.ArrayLike) -> np.ndarray:
         vals = np.asarray(values, dtype=float)
+        if self.vmax <= self.vmin:
+            return np.full_like(vals, self.CONSTANT_VALUE)
+
         result = np.zeros_like(vals)
 
         lin_mask = vals <= self.cutoff
@@ -104,12 +125,20 @@ class HybridNorm:
             result[lin_mask] = 0.0
 
         # Log: [cutoff, vmax] -> [0.5, 1.0]
-        log_range = self._log_vmax - self._log_cutoff
-        if log_range > 0:
-            log_vals = np.log10(np.maximum(vals[log_mask], 1e-10))
-            result[log_mask] = 0.5 + 0.5 * (log_vals - self._log_cutoff) / log_range
+        if self.cutoff > 0:
+            log_range = self._log_vmax - self._log_cutoff
+            if log_range > 0:
+                log_vals = np.log10(np.maximum(vals[log_mask], 1e-10))
+                result[log_mask] = 0.5 + 0.5 * (log_vals - self._log_cutoff) / log_range
+            else:
+                result[log_mask] = 1.0
         else:
-            result[log_mask] = 1.0
+            log_range = np.log1p((self.vmax - self.cutoff) / self.scale)
+            if self.vmax > self.cutoff and log_range > 0:
+                above = np.log1p((vals[log_mask] - self.cutoff) / self.scale)
+                result[log_mask] = 0.5 + 0.5 * above / log_range
+            else:
+                result[log_mask] = 1.0
 
         return np.clip(result, 0.0, 1.0)
 
