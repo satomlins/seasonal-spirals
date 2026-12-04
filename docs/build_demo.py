@@ -25,8 +25,8 @@ CHARTS = [
         "colourbar": True,
         "caption": (
             "Influenza. The most-viewed month of every ring falls between November and March. "
-            "The bright arc in the 2020 ring sits in March, the start of the COVID lockdowns, "
-            "later than in most years. Hover a tile for the date and the number of views."
+            "The 2020 peak came on 12 March, later than the January or February peaks of most "
+            "other years. Hover a tile for the date and the number of views."
         ),
     },
     {
@@ -34,8 +34,7 @@ CHARTS = [
         "colourbar": False,
         "caption": (
             "Kayaking. July has the highest average over the whole period and "
-            "December the lowest. The 2020 and 2021 rings are dimmer than the "
-            "rest."
+            "December the lowest."
         ),
     },
 ]
@@ -80,7 +79,7 @@ figcaption {{ color: var(--muted); font-size: 0.95rem; margin-top: 8px; }}
 <p>Install it with:</p>
 <pre><code>pip install seasonal-spirals</code></pre>
 <p>Code and documentation are on <a href="https://github.com/satomlins/seasonal-spirals">GitHub</a>, and the package is on <a href="https://pypi.org/project/seasonal-spirals/">PyPI</a>.</p>
-<p class="small">The design follows Yuri Vishnevsky's <a href="https://observablehq.com/@yurivish/seasonal-spirals">Seasonal spirals</a> notebook, and the colours are taken from <a href="https://wikipulse.toolforge.org/">Wikipulse</a>. Data: daily English Wikipedia pageviews, human traffic only, from the Wikimedia pageviews API, {start} to {end}.</p>
+<p class="small">The design follows Yuri Vishnevsky's <a href="https://observablehq.com/@yurivish/seasonal-spirals">Seasonal spirals</a> notebook, and the colour palette was sampled from <a href="https://wikipulse.toolforge.org/">Wikipulse</a>. Data: daily English Wikipedia pageviews, human traffic only, from the Wikimedia pageviews API, {start} to {end}.</p>
 </main>
 </body>
 </html>

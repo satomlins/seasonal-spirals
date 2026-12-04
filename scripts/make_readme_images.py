@@ -9,9 +9,10 @@ draws the Six Nations chart with Plotly (exported by kaleido, which needs
 Chrome; set BROWSER_PATH if it cannot find one) and the influenza chart with
 matplotlib, then post-processes the PNGs to keep them small. Dates are fixed,
 so the output only changes when Wikipedia revises its counts or the drawing
-code changes. Post-processing never touches the colour code: it flattens
-transparency onto white, resizes to TARGET_WIDTH pixels wide, and reduces
-the image to an adaptive palette without dithering.
+code changes. Post-processing does not change the library's colours. It
+flattens transparency onto white, resizes to TARGET_WIDTH pixels wide and
+reduces the image to a 128-colour palette without dithering, which shifts
+colours by about 1 level per channel.
 
 Set KEEP_FULL=1 to also write the full-resolution renders next to the outputs
 as assets/*_full.png, for comparison.
@@ -20,8 +21,6 @@ as assets/*_full.png, for comparison.
 import glob
 import os
 import sys
-import time
-import urllib.error
 from pathlib import Path
 
 import matplotlib
@@ -42,17 +41,9 @@ PALETTE_COLOURS = 128
 TEXT_COLOURS = [(0, 0, 0), (68, 68, 68), (42, 63, 95), (255, 255, 255)]
 
 
-def fetch(article, start, end, attempts=6):
-    """Fetch pageviews, waiting and retrying politely on HTTP 429."""
-    for attempt in range(attempts):
-        try:
-            return fetch_pageviews(article, start, end)
-        except urllib.error.HTTPError as exc:
-            if exc.code != 429 or attempt == attempts - 1:
-                raise
-            wait = 30 * (attempt + 1)
-            print(f"HTTP 429 for {article}; waiting {wait}s", file=sys.stderr)
-            time.sleep(wait)
+def fetch(article, start, end):
+    """Fetch pageviews; fetch_pageviews retries on 429 and waits for Retry-After."""
+    return fetch_pageviews(article, start, end, retry=6, retry_delay=20.0)
 
 
 def find_browser():

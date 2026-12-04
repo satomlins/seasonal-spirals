@@ -85,8 +85,9 @@ def fetch_pageviews(
 
     Raises
     ------
-    urllib.error.HTTPError
-        If the API returns an error that persists after all retries.
+    RuntimeError
+        If the request still fails after all retries. The HTTP or network
+        error is chained as ``__cause__``.
 
     Examples
     --------

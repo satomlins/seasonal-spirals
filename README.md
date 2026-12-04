@@ -50,9 +50,7 @@ fig.show()
 
 ### Static charts with matplotlib
 
-If you want a static output for saving or publication:
-
-Needs the `[matplotlib]` extra (see Installation).
+For a static image (needs the `[matplotlib]` extra):
 
 ```python
 from seasonal_spirals import plot_spiral_static
